@@ -31,6 +31,62 @@
 - LocalStorage 键名：`laoji_survey_data_v1`
 - 单条记录字段：`id, timestamp, answers, scores, type, typeCode, metadata`
 
+## Supabase 云端汇总配置（关键）
+
+当前版本已支持 Supabase。配置后，管理员后台可以看到所有用户提交，不再局限于本机浏览器。
+
+### 1) 在 Supabase 建表
+
+在 Supabase SQL Editor 执行：
+
+```sql
+create table if not exists public.laoji_survey_records (
+  id text primary key,
+  timestamp bigint not null,
+  payload jsonb not null
+);
+
+alter table public.laoji_survey_records enable row level security;
+
+create policy "allow anon read"
+on public.laoji_survey_records
+for select
+to anon
+using (true);
+
+create policy "allow anon insert"
+on public.laoji_survey_records
+for insert
+to anon
+with check (true);
+
+create policy "allow anon update"
+on public.laoji_survey_records
+for update
+to anon
+using (true)
+with check (true);
+
+create policy "allow anon delete"
+on public.laoji_survey_records
+for delete
+to anon
+using (true);
+```
+
+### 2) 填写前端配置
+
+编辑 `index.html`，把下面两项替换成你的项目值：
+
+- `SUPABASE_URL` -> `https://你的project-ref.supabase.co`
+- `SUPABASE_ANON_KEY` -> 你的 `anon public` key
+
+### 3) 验证
+
+1. 用手机/另一台设备提交一份问卷
+2. 在你的管理员后台刷新后应看到该记录
+3. 删除/清空操作会同步到 Supabase
+
 ## 部署方式
 
 ### 方式一：GitHub Pages（推荐）

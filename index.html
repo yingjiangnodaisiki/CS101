@@ -161,6 +161,9 @@
 
   <script>
     const LS_KEY="laoji_survey_data_v1",ADMIN_KEY="laoji_admin_lock_v1",ADMIN_PASSWORD="laoji2026";
+    const SUPABASE_URL = "https://vniijbvwhuagdsmmkuwh.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_r3xBOHxpNhgIaRO3orFFyw_yK1pPZKX";
+    const SUPABASE_TABLE = "laoji_survey_records";
     const TYPE_MAP={healthy:{label:"🟢 健康自愈型",color:"#4ADE80"},"at-risk":{label:"🟡 高危潜力型",color:"#FACC15"},"laid-back":{label:"🔵 佛系躺平型",color:"#60A5FA"},alienation:{label:"🔴 深度异化型",color:"#F87171"}};
     const SCORE_OPTIONS=[{text:"非常符合",score:10},{text:"比较符合",score:7},{text:"一般",score:4},{text:"不太符合",score:1},{text:"完全不符合",score:0}];
     const QUESTIONS=[
@@ -181,6 +184,65 @@
     const $=(id)=>document.getElementById(id),now=()=>Date.now(),round1=(v)=>Math.round(v*10)/10;
     const getData=()=>{try{return JSON.parse(localStorage.getItem(LS_KEY)||"[]")}catch{return[]}},setData=(list)=>localStorage.setItem(LS_KEY,JSON.stringify(list));
     const reverseC=(s)=>({10:0,7:3,4:6,1:9,0:10}[s]??0);
+    const isSupabaseEnabled=()=>SUPABASE_URL.includes(".supabase.co")&&SUPABASE_ANON_KEY!=="YOUR_SUPABASE_ANON_KEY";
+    const supabaseHeaders=()=>({
+      "Content-Type":"application/json",
+      "apikey":SUPABASE_ANON_KEY,
+      "Authorization":`Bearer ${SUPABASE_ANON_KEY}`
+    });
+    async function supabaseRequest(path, options={}){
+      if(!isSupabaseEnabled()) throw new Error("Supabase 未配置");
+      const res=await fetch(`${SUPABASE_URL}/rest/v1/${path}`,options);
+      if(!res.ok){
+        const text=await res.text();
+        throw new Error(`Supabase请求失败(${res.status}): ${text}`);
+      }
+      if(res.status===204) return null;
+      return await res.json();
+    }
+    async function fetchCloudRecords(){
+      if(!isSupabaseEnabled()) return null;
+      const rows=await supabaseRequest(
+        `${SUPABASE_TABLE}?select=payload&order=timestamp.desc`,
+        {method:"GET",headers:supabaseHeaders()}
+      );
+      return (rows||[]).map(x=>x.payload).filter(Boolean);
+    }
+    async function upsertCloudRecord(record){
+      if(!isSupabaseEnabled()) return;
+      await supabaseRequest(
+        `${SUPABASE_TABLE}`,
+        {
+          method:"POST",
+          headers:{...supabaseHeaders(),"Prefer":"resolution=merge-duplicates"},
+          body:JSON.stringify([{id:record.id,timestamp:record.timestamp,payload:record}])
+        }
+      );
+    }
+    async function deleteCloudRecord(id){
+      if(!isSupabaseEnabled()) return;
+      await supabaseRequest(
+        `${SUPABASE_TABLE}?id=eq.${encodeURIComponent(id)}`,
+        {method:"DELETE",headers:supabaseHeaders()}
+      );
+    }
+    async function clearCloudRecords(){
+      if(!isSupabaseEnabled()) return;
+      await supabaseRequest(
+        `${SUPABASE_TABLE}?id=not.is.null`,
+        {method:"DELETE",headers:supabaseHeaders()}
+      );
+    }
+    async function syncFromCloud(){
+      if(!isSupabaseEnabled()) return getData();
+      try{
+        const cloud=await fetchCloudRecords();
+        if(Array.isArray(cloud)){ setData(cloud); return cloud; }
+      }catch(err){
+        console.error(err);
+      }
+      return getData();
+    }
     function showView(v){["view-landing","view-survey","view-loading","view-result","view-admin-login","view-admin"].forEach(id=>$(id).classList.add("hidden"));$(v).classList.remove("hidden")}
     function calcScores(a){
       const A=((a.A1+a.A2+a.A3)/30)*100,B=((a.B1+a.B2+a.B3)/30)*100,C_raw=((a.C1+a.C2+a.C3)/30)*100,C=((reverseC(a.C1)+reverseC(a.C2)+reverseC(a.C3))/30)*100,D=(a.D1/10)*100;
@@ -205,11 +267,18 @@
     const loadingTexts=["正在分析老己状态...","正在检索论文依据...","正在生成关怀方案..."];
     function startLoadingThenShowResult(r){showView("view-loading");let i=0;$("loading-text").textContent=loadingTexts[i];loadingTimer=setInterval(()=>{i=(i+1)%loadingTexts.length;$("loading-text").textContent=loadingTexts[i]},800);setTimeout(()=>{clearInterval(loadingTimer);showResult(r)},2400)}
     function showResult(r){currentResult=r;$("score-health").textContent=r.scores.health.toFixed(1);$("score-risk").textContent=r.scores.risk.toFixed(1);$("score-adjust").textContent=r.scores.adjust.toFixed(1);const t=TYPE_MAP[r.scores.typeCode],badge=$("type-badge");badge.textContent=t.label;badge.style.background=t.color+"33";badge.style.color="#1f2937";badge.style.border=`1px solid ${t.color}`;$("advice-list").innerHTML=getAdvice(r.scores).map(x=>`<li>${x}</li>`).join("");drawRadar($("result-radar"),[{label:"A实践",value:r.scores.A},{label:"B觉醒",value:r.scores.B},{label:"C反向",value:r.scores.C},{label:"D调节",value:r.scores.D},{label:"综合",value:r.scores.health}],"#E85D4E");showView("view-result")}
-    function saveRecord(answers,scores){
+    async function saveRecord(answers,scores){
       const list=getData();
       const storedAnswers={...answers,C1:reverseC(answers.C1),C2:reverseC(answers.C2),C3:reverseC(answers.C3)};
       const rec={id:`${Date.now()}_${Math.random().toString(16).slice(2,8)}`,timestamp:Date.now(),answers:storedAnswers,scores,type:scores.type,typeCode:scores.typeCode,metadata:{grade:answers.Q0||"",userAgent:navigator.userAgent,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"",lang:navigator.language||"zh-CN"}};
-      list.unshift(rec);setData(list);return rec
+      list.unshift(rec);setData(list);
+      try{
+        await upsertCloudRecord(rec);
+        await syncFromCloud();
+      }catch(err){
+        console.error(err);
+      }
+      return rec
     }
     const getAdminLock=()=>{try{return JSON.parse(localStorage.getItem(ADMIN_KEY)||'{"fail":0,"lockUntil":0}')}catch{return{fail:0,lockUntil:0}}},setAdminLock=(v)=>localStorage.setItem(ADMIN_KEY,JSON.stringify(v));
     function checkLockUI(){const s=getAdminLock(),remain=s.lockUntil-now();if(remain>0){$("lock-info").textContent=`登录失败过多，已锁定 ${Math.ceil(remain/60000)} 分钟`;$("admin-login-btn").disabled=true;$("admin-login-btn").classList.add("opacity-50","cursor-not-allowed")}else{$("lock-info").textContent="请输入后台密码";$("admin-login-btn").disabled=false;$("admin-login-btn").classList.remove("opacity-50","cursor-not-allowed")}}
@@ -224,25 +293,37 @@
     function renderAdminTable(list){const tbody=$("table-body"),totalPages=Math.max(1,Math.ceil(list.length/adminState.pageSize));if(adminState.page>totalPages)adminState.page=totalPages;const start=(adminState.page-1)*adminState.pageSize,items=list.slice(start,start+adminState.pageSize);tbody.innerHTML="";items.forEach((r,idx)=>{const tr=document.createElement("tr");tr.innerHTML=`<td class="p-2">${start+idx+1}</td><td class="p-2">${formatTime(r.timestamp)}</td><td class="p-2">${r.answers.Q0||"未填写"}</td><td class="p-2">${TYPE_MAP[r.typeCode]?.label||r.type}</td><td class="p-2">${r.scores.health}</td><td class="p-2">${r.scores.risk}</td><td class="p-2">${r.scores.adjust}</td><td class="p-2"><button class="detail-btn px-2 py-1 border rounded mr-2" data-id="${r.id}">查看详情</button><button class="delete-btn px-2 py-1 border rounded text-red-600" data-id="${r.id}">删除</button></td>`;tbody.appendChild(tr)});$("page-info").textContent=`第 ${adminState.page} / ${totalPages} 页，共 ${list.length} 条`;$("prev-page-btn").disabled=adminState.page<=1;$("next-page-btn").disabled=adminState.page>=totalPages}
     const renderAdminCharts=(list)=>{drawPie($("chart-pie"),list);drawBar($("chart-bar"),list);drawLine($("chart-line"),list,adminState.trendDays)},refreshAdmin=()=>{const list=getFilteredData();renderAdminStats(list);renderAdminCharts(list);renderAdminTable(list)};
     function openDetail(id){const item=getData().find(x=>x.id===id);if(!item)return;$("detail-content").innerHTML=`<div class="grid md:grid-cols-2 gap-3"><div><b>ID：</b>${item.id}</div><div><b>时间：</b>${formatTime(item.timestamp)}</div><div><b>年级：</b>${item.answers.Q0||"未填写"}</div><div><b>类型：</b>${TYPE_MAP[item.typeCode]?.label||item.type}</div><div><b>健康度：</b>${item.scores.health}</div><div><b>风险度：</b>${item.scores.risk}</div><div><b>调节系数：</b>${item.scores.adjust}</div><div><b>原始健康度：</b>${item.scores.healthRaw}</div></div>`;drawRadar($("detail-radar"),[{label:"A实践",value:item.scores.A},{label:"B觉醒",value:item.scores.B},{label:"C反向",value:item.scores.C},{label:"D调节",value:item.scores.D},{label:"综合",value:item.scores.health}],"#E85D4E");$("detail-modal").classList.remove("hidden")}
-    function deleteOne(id){const list=getData(),idx=list.findIndex(x=>x.id===id);if(idx<0)return;if(!confirm("确认删除该条记录？"))return;list.splice(idx,1);setData(list);refreshAdmin()}
+    async function deleteOne(id){
+      const list=getData(),idx=list.findIndex(x=>x.id===id);
+      if(idx<0)return;
+      if(!confirm("确认删除该条记录？"))return;
+      list.splice(idx,1);setData(list);
+      try{
+        await deleteCloudRecord(id);
+        await syncFromCloud();
+      }catch(err){
+        console.error(err);
+      }
+      refreshAdmin();
+    }
     const getExportData=()=>$("export-scope").value==="all"?getData():getFilteredData();
     function exportCSV(){const list=getExportData(),headers=["id","timestamp","time","grade","typeCode","type","health","risk","adjust","A","B","C","C_raw","D","answers"],rows=list.map(r=>[r.id,r.timestamp,formatTime(r.timestamp),r.answers.Q0||"未填写",r.typeCode,r.type,r.scores.health,r.scores.risk,r.scores.adjust,r.scores.A,r.scores.B,r.scores.C,r.scores.C_raw,r.scores.D,JSON.stringify(r.answers).replace(/"/g,'""')]);const csv=[headers.join(","),...rows.map(row=>row.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(","))].join("\n");downloadFile(`laoji_export_${Date.now()}.csv`,"\uFEFF"+csv,"text/csv;charset=utf-8")}
     const exportJSON=()=>downloadFile(`laoji_export_${Date.now()}.json`,JSON.stringify(getExportData(),null,2),"application/json;charset=utf-8");
     $("start-btn").addEventListener("click",()=>{renderSurvey();showView("view-survey")});$("back-landing-btn").addEventListener("click",()=>showView("view-landing"));
-    $("submit-survey-btn").addEventListener("click",()=>{const{ok,answers}=collectAnswers(),e=$("survey-error");if(!ok){e.classList.remove("hidden");e.classList.add("shake");setTimeout(()=>e.classList.remove("shake"),420);return}e.classList.add("hidden");const scores=calcScores(answers),record=saveRecord(answers,scores);startLoadingThenShowResult(record)});
+    $("submit-survey-btn").addEventListener("click",async ()=>{const{ok,answers}=collectAnswers(),e=$("survey-error");if(!ok){e.classList.remove("hidden");e.classList.add("shake");setTimeout(()=>e.classList.remove("shake"),420);return}e.classList.add("hidden");const scores=calcScores(answers),record=await saveRecord(answers,scores);startLoadingThenShowResult(record)});
     $("retry-btn").addEventListener("click",()=>{renderSurvey();showView("view-survey")});
     $("landing-title").addEventListener("click",()=>{titleClickCount++;if(titleClickCount>=5){titleClickCount=0;checkLockUI();showView("view-admin-login")}setTimeout(()=>{titleClickCount=0},1800)});
     $("admin-back-btn").addEventListener("click",()=>showView("view-landing"));$("admin-logout-btn").addEventListener("click",()=>showView("view-landing"));
-    $("admin-login-btn").addEventListener("click",()=>{const ret=tryAdminLogin($("admin-password").value.trim());if(!ret.ok){alert(ret.msg||"登录失败");checkLockUI();return}$("admin-password").value="";adminState.page=1;showView("view-admin");refreshAdmin()});
+    $("admin-login-btn").addEventListener("click",async ()=>{const ret=tryAdminLogin($("admin-password").value.trim());if(!ret.ok){alert(ret.msg||"登录失败");checkLockUI();return}$("admin-password").value="";adminState.page=1;showView("view-admin");if(!isSupabaseEnabled()){alert("未配置Supabase，当前仅显示本机数据。请先在index.html填写SUPABASE_URL和SUPABASE_ANON_KEY。");}await syncFromCloud();refreshAdmin()});
     document.querySelectorAll(".trend-btn").forEach(btn=>btn.addEventListener("click",()=>{document.querySelectorAll(".trend-btn").forEach(x=>x.classList.remove("bg-gray-100"));btn.classList.add("bg-gray-100");adminState.trendDays=Number(btn.dataset.trend);refreshAdmin()}));
     document.querySelectorAll(".sort-th").forEach(th=>th.addEventListener("click",()=>{const key=th.dataset.sort;if(adminState.sortBy===key)adminState.sortDir=adminState.sortDir==="asc"?"desc":"asc";else{adminState.sortBy=key;adminState.sortDir="desc"}adminState.page=1;refreshAdmin()}));
     ["filter-type","filter-grade","filter-from","filter-to"].forEach(id=>$(id).addEventListener("change",()=>{adminState.page=1;refreshAdmin()}));
     $("filter-reset-btn").addEventListener("click",()=>{$("filter-type").value="";$("filter-grade").value="";$("filter-from").value="";$("filter-to").value="";adminState.page=1;refreshAdmin()});
     $("prev-page-btn").addEventListener("click",()=>{adminState.page=Math.max(1,adminState.page-1);refreshAdmin()});$("next-page-btn").addEventListener("click",()=>{adminState.page+=1;refreshAdmin()});
-    $("table-body").addEventListener("click",(e)=>{const id=e.target.dataset.id;if(!id)return;if(e.target.classList.contains("detail-btn"))openDetail(id);if(e.target.classList.contains("delete-btn"))deleteOne(id)});
+    $("table-body").addEventListener("click",async (e)=>{const id=e.target.dataset.id;if(!id)return;if(e.target.classList.contains("detail-btn"))openDetail(id);if(e.target.classList.contains("delete-btn"))await deleteOne(id)});
     $("detail-close-btn").addEventListener("click",()=>$("detail-modal").classList.add("hidden"));$("detail-modal").addEventListener("click",(e)=>{if(e.target.id==="detail-modal")$("detail-modal").classList.add("hidden")});
     $("export-csv-btn").addEventListener("click",exportCSV);$("export-json-btn").addEventListener("click",exportJSON);
-    $("clear-all-btn").addEventListener("click",()=>{if(!confirm("确定清空所有数据？"))return;if(!confirm("数据不可恢复，确定继续？"))return;if(!confirm("最后确认：真的要清空吗？"))return;setData([]);refreshAdmin();alert("已清空全部数据。")});
+    $("clear-all-btn").addEventListener("click",async ()=>{if(!confirm("确定清空所有数据？"))return;if(!confirm("数据不可恢复，确定继续？"))return;if(!confirm("最后确认：真的要清空吗？"))return;setData([]);try{await clearCloudRecords();}catch(err){console.error(err);}await syncFromCloud();refreshAdmin();alert("已清空全部数据。")});
     checkLockUI();
     if(location.search.includes("admin=1")) showView("view-admin-login");
     else showView("view-landing");
