@@ -29,7 +29,7 @@
         <h1 id="landing-title" class="text-3xl md:text-4xl font-extrabold tracking-tight cursor-pointer select-none">测测你的老己，是真爱还是表演？</h1>
         <p class="mt-5 text-gray-700 leading-relaxed">“爱你老己”到底是情绪调节，还是自我消耗？<br/>用 30 秒完成测评，快速看到你的健康度、风险度和关怀建议。</p>
         <button id="start-btn" class="mt-8 px-8 py-3 rounded-xl text-white font-semibold hover:opacity-90 active:scale-95 transition" style="background:#E85D4E;">开始测评</button>
-        <p class="mt-4 text-xs text-gray-400">提示：标题连续点击 5 次可进入管理后台</p>
+        
       </div>
     </section>
 
@@ -78,7 +78,7 @@
         </div>
         <div class="mt-6 flex gap-3">
           <button id="retry-btn" class="px-5 py-2 rounded-lg text-white hover:opacity-90" style="background:#E85D4E;">再测一次</button>
-          <button id="to-admin-btn" class="px-5 py-2 rounded-lg border border-gray-300 hover:bg-gray-50">管理后台</button>
+          
         </div>
       </div>
     </section>
@@ -230,7 +230,7 @@
     const exportJSON=()=>downloadFile(`laoji_export_${Date.now()}.json`,JSON.stringify(getExportData(),null,2),"application/json;charset=utf-8");
     $("start-btn").addEventListener("click",()=>{renderSurvey();showView("view-survey")});$("back-landing-btn").addEventListener("click",()=>showView("view-landing"));
     $("submit-survey-btn").addEventListener("click",()=>{const{ok,answers}=collectAnswers(),e=$("survey-error");if(!ok){e.classList.remove("hidden");e.classList.add("shake");setTimeout(()=>e.classList.remove("shake"),420);return}e.classList.add("hidden");const scores=calcScores(answers),record=saveRecord(answers,scores);startLoadingThenShowResult(record)});
-    $("retry-btn").addEventListener("click",()=>{renderSurvey();showView("view-survey")});$("to-admin-btn").addEventListener("click",()=>{checkLockUI();showView("view-admin-login")});
+    $("retry-btn").addEventListener("click",()=>{renderSurvey();showView("view-survey")});
     $("landing-title").addEventListener("click",()=>{titleClickCount++;if(titleClickCount>=5){titleClickCount=0;checkLockUI();showView("view-admin-login")}setTimeout(()=>{titleClickCount=0},1800)});
     $("admin-back-btn").addEventListener("click",()=>showView("view-landing"));$("admin-logout-btn").addEventListener("click",()=>showView("view-landing"));
     $("admin-login-btn").addEventListener("click",()=>{const ret=tryAdminLogin($("admin-password").value.trim());if(!ret.ok){alert(ret.msg||"登录失败");checkLockUI();return}$("admin-password").value="";adminState.page=1;showView("view-admin");refreshAdmin()});
