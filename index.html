@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>老己健康度测评系统</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root{
+      --bg:#F5F5F0; --text:#1A1A1A; --accent:#E85D4E;
+      --green:#4ADE80; --yellow:#FACC15; --blue:#60A5FA; --red:#F87171;
+    }
+    body{background:var(--bg);color:var(--text);}
+    .shake{animation:shake .4s ease-in-out;}
+    @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
+    .dot{width:12px;height:12px;border-radius:9999px;background:var(--accent);animation:bounce 1s infinite ease-in-out}
+    .dot:nth-child(2){animation-delay:.15s}.dot:nth-child(3){animation-delay:.3s}
+    @keyframes bounce{0%,80%,100%{transform:translateY(0);opacity:.5}40%{transform:translateY(-10px);opacity:1}}
+    .card-admin{background:#fff;border-radius:1rem;box-shadow:0 10px 20px rgba(0,0,0,.08)}
+    .zebra tbody tr:nth-child(odd){background:rgba(255,255,255,.7)}
+    .zebra tbody tr:nth-child(even){background:rgba(248,250,252,1)}
+    .zebra tbody tr:hover{background:rgba(232,93,78,.08)}
+  </style>
+</head>
+<body class="min-h-screen">
+  <div class="max-w-6xl mx-auto px-4 py-6">
+    <section id="view-landing" class="max-w-2xl mx-auto mt-10">
+      <div class="bg-white rounded-3xl shadow-lg p-8 text-center">
+        <h1 id="landing-title" class="text-3xl md:text-4xl font-extrabold tracking-tight cursor-pointer select-none">测测你的老己，是真爱还是表演？</h1>
+        <p class="mt-5 text-gray-700 leading-relaxed">“爱你老己”到底是情绪调节，还是自我消耗？<br/>用 30 秒完成测评，快速看到你的健康度、风险度和关怀建议。</p>
+        <button id="start-btn" class="mt-8 px-8 py-3 rounded-xl text-white font-semibold hover:opacity-90 active:scale-95 transition" style="background:#E85D4E;">开始测评</button>
+        <p class="mt-4 text-xs text-gray-400">提示：标题连续点击 5 次可进入管理后台</p>
+      </div>
+    </section>
+
+    <section id="view-survey" class="hidden max-w-3xl mx-auto">
+      <div class="bg-white rounded-3xl shadow-lg p-6">
+        <div class="mb-4">
+          <div class="flex justify-between text-sm text-gray-600 mb-2"><span>测评进度</span><span id="progress-text">0 / 10</span></div>
+          <div class="h-3 bg-gray-200 rounded-full overflow-hidden"><div id="progress-bar" class="h-full bg-red-400 transition-all" style="width:0%"></div></div>
+        </div>
+        <div id="questions-wrap" class="space-y-6"></div>
+        <div id="survey-error" class="hidden mt-4 text-red-600 text-sm">还有必答题未完成，请补充后再提交。</div>
+        <div class="flex justify-between mt-6">
+          <button id="back-landing-btn" class="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50">返回</button>
+          <button id="submit-survey-btn" class="px-6 py-2 rounded-lg text-white font-medium hover:opacity-90" style="background:#E85D4E;">提交测评</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-loading" class="hidden max-w-xl mx-auto mt-16 text-center">
+      <div class="bg-white rounded-3xl shadow-lg p-10">
+        <div class="flex items-center justify-center gap-2"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+        <p id="loading-text" class="mt-6 text-lg font-medium text-gray-700">正在分析老己状态...</p>
+      </div>
+    </section>
+
+    <section id="view-result" class="hidden max-w-4xl mx-auto">
+      <div class="bg-white rounded-3xl shadow-lg p-6 md:p-8">
+        <div class="grid md:grid-cols-3 gap-4">
+          <div class="rounded-xl bg-gray-50 p-4"><p class="text-sm text-gray-500">健康度</p><p id="score-health" class="text-3xl font-bold mt-1">0</p></div>
+          <div class="rounded-xl bg-gray-50 p-4"><p class="text-sm text-gray-500">风险度</p><p id="score-risk" class="text-3xl font-bold mt-1">0</p></div>
+          <div class="rounded-xl bg-gray-50 p-4"><p class="text-sm text-gray-500">调节系数</p><p id="score-adjust" class="text-3xl font-bold mt-1">0.0</p></div>
+        </div>
+        <div id="type-badge" class="mt-4 inline-flex items-center px-4 py-2 rounded-full text-sm font-semibold"></div>
+        <div class="mt-6 grid lg:grid-cols-2 gap-6">
+          <div class="rounded-2xl border p-4"><p class="font-semibold mb-2">老己五维雷达</p><canvas id="result-radar" width="400" height="320" class="w-full h-auto"></canvas></div>
+          <div class="rounded-2xl border p-4">
+            <p class="font-semibold mb-2">论文依据</p>
+            <div class="text-sm leading-6 text-gray-700 bg-gray-50 rounded-xl p-3">
+              叶锦华（p.34）指出，反复情绪输出若缺乏现实行动支持，容易形成“情绪代偿”并削弱恢复效率。<br/>
+              吴琼（p.18）讨论了网络亲密表达的双刃效应：短期缓解孤独，长期可能加深自我身份依赖。<br/>
+              综合两者，你的得分更适合“表达 + 行动”双轨调节，而非单一沉浸。
+            </div>
+            <p class="font-semibold mt-4 mb-2">个性化建议</p>
+            <ul id="advice-list" class="list-disc pl-5 text-sm text-gray-700 space-y-1"></ul>
+          </div>
+        </div>
+        <div class="mt-6 flex gap-3">
+          <button id="retry-btn" class="px-5 py-2 rounded-lg text-white hover:opacity-90" style="background:#E85D4E;">再测一次</button>
+          <button id="to-admin-btn" class="px-5 py-2 rounded-lg border border-gray-300 hover:bg-gray-50">管理后台</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-admin-login" class="hidden max-w-md mx-auto mt-12">
+      <div class="card-admin p-6">
+        <h2 class="text-2xl font-bold">管理员登录</h2>
+        <p id="lock-info" class="mt-2 text-sm text-gray-500">请输入后台密码</p>
+        <input id="admin-password" type="password" class="mt-4 w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-300" placeholder="默认密码：laoji2026" />
+        <div class="mt-4 flex gap-3">
+          <button id="admin-login-btn" class="flex-1 py-2 rounded-lg text-white hover:opacity-90" style="background:#E85D4E;">登录</button>
+          <button id="admin-back-btn" class="flex-1 py-2 rounded-lg border border-gray-300 hover:bg-gray-50">返回测评</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-admin" class="hidden">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-2xl font-bold">老己健康度测评 - 管理后台</h2>
+        <button id="admin-logout-btn" class="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50">退出后台</button>
+      </div>
+      <div class="grid md:grid-cols-4 gap-4">
+        <div class="card-admin p-4"><p class="text-sm text-gray-500">总答卷数</p><p id="stat-total" class="text-2xl font-bold mt-1">0</p></div>
+        <div class="card-admin p-4"><p class="text-sm text-gray-500">今日新增</p><p id="stat-today" class="text-2xl font-bold mt-1">0</p></div>
+        <div class="card-admin p-4"><p class="text-sm text-gray-500">平均健康度</p><p id="stat-avg-health" class="text-2xl font-bold mt-1">0</p></div>
+        <div class="card-admin p-4"><p class="text-sm text-gray-500">高风险占比</p><p id="stat-high-risk" class="text-2xl font-bold mt-1">0%</p></div>
+      </div>
+      <div class="grid lg:grid-cols-3 gap-4 mt-4">
+        <div class="card-admin p-4"><p class="font-semibold mb-2">类型分布（饼图）</p><canvas id="chart-pie" width="320" height="240" class="w-full h-auto"></canvas></div>
+        <div class="card-admin p-4"><p class="font-semibold mb-2">健康度区间（柱状图）</p><canvas id="chart-bar" width="320" height="240" class="w-full h-auto"></canvas></div>
+        <div class="card-admin p-4">
+          <div class="flex items-center justify-between mb-2">
+            <p class="font-semibold">风险度趋势（折线图）</p>
+            <div class="flex gap-2">
+              <button data-trend="7" class="trend-btn px-2 py-1 text-xs rounded border border-gray-300 bg-gray-100">近7天</button>
+              <button data-trend="30" class="trend-btn px-2 py-1 text-xs rounded border border-gray-300">近30天</button>
+            </div>
+          </div>
+          <canvas id="chart-line" width="320" height="240" class="w-full h-auto"></canvas>
+        </div>
+      </div>
+      <div class="card-admin p-4 mt-4">
+        <div class="grid md:grid-cols-5 gap-3">
+          <select id="filter-type" class="rounded-lg border border-gray-300 px-3 py-2">
+            <option value="">全部类型</option><option value="healthy">🟢 健康自愈型</option><option value="at-risk">🟡 高危潜力型</option><option value="laid-back">🔵 佛系躺平型</option><option value="alienation">🔴 深度异化型</option>
+          </select>
+          <select id="filter-grade" class="rounded-lg border border-gray-300 px-3 py-2">
+            <option value="">全部年级</option><option>大一</option><option>大二</option><option>大三</option><option>大四</option><option>研究生</option><option value="未填写">未填写</option>
+          </select>
+          <input id="filter-from" type="date" class="rounded-lg border border-gray-300 px-3 py-2" />
+          <input id="filter-to" type="date" class="rounded-lg border border-gray-300 px-3 py-2" />
+          <button id="filter-reset-btn" class="rounded-lg border border-gray-300 hover:bg-gray-50">重置筛选</button>
+        </div>
+      </div>
+      <div class="card-admin p-4 mt-4 overflow-x-auto">
+        <table class="w-full text-sm zebra rounded-lg overflow-hidden">
+          <thead class="bg-gray-100"><tr class="text-left"><th class="p-2">序号</th><th class="p-2 cursor-pointer sort-th" data-sort="timestamp">时间</th><th class="p-2 cursor-pointer sort-th" data-sort="grade">年级</th><th class="p-2 cursor-pointer sort-th" data-sort="typeCode">类型</th><th class="p-2 cursor-pointer sort-th" data-sort="health">健康度</th><th class="p-2 cursor-pointer sort-th" data-sort="risk">风险度</th><th class="p-2 cursor-pointer sort-th" data-sort="adjust">调节系数</th><th class="p-2">操作</th></tr></thead>
+          <tbody id="table-body"></tbody>
+        </table>
+        <div class="flex items-center justify-between mt-3"><p id="page-info" class="text-xs text-gray-500">第 1 页</p><div class="flex gap-2"><button id="prev-page-btn" class="px-3 py-1 border rounded">上一页</button><button id="next-page-btn" class="px-3 py-1 border rounded">下一页</button></div></div>
+      </div>
+      <div class="card-admin p-4 mt-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <select id="export-scope" class="rounded-lg border border-gray-300 px-3 py-2"><option value="filtered">仅当前筛选结果</option><option value="all">全部数据</option></select>
+          <button id="export-csv-btn" class="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50">导出 CSV</button>
+          <button id="export-json-btn" class="px-4 py-2 rounded-lg border border-gray-300 hover:bg-gray-50">导出 JSON</button>
+          <button id="clear-all-btn" class="px-4 py-2 rounded-lg text-white bg-red-500 hover:bg-red-600">清空所有数据</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="detail-modal" class="hidden fixed inset-0 bg-black/40 z-50">
+    <div class="bg-white max-w-3xl mx-auto mt-10 rounded-2xl shadow-xl p-5">
+      <div class="flex justify-between items-center"><h3 class="text-xl font-bold">答卷详情</h3><button id="detail-close-btn" class="px-3 py-1 border rounded">关闭</button></div>
+      <div id="detail-content" class="mt-4 text-sm text-gray-700"></div>
+      <canvas id="detail-radar" width="500" height="320" class="w-full h-auto mt-4 border rounded-xl"></canvas>
+    </div>
+  </div>
+
+  <script>
+    const LS_KEY="laoji_survey_data_v1",ADMIN_KEY="laoji_admin_lock_v1",ADMIN_PASSWORD="laoji2026";
+    const TYPE_MAP={healthy:{label:"🟢 健康自愈型",color:"#4ADE80"},"at-risk":{label:"🟡 高危潜力型",color:"#FACC15"},"laid-back":{label:"🔵 佛系躺平型",color:"#60A5FA"},alienation:{label:"🔴 深度异化型",color:"#F87171"}};
+    const SCORE_OPTIONS=[{text:"非常符合",score:10},{text:"比较符合",score:7},{text:"一般",score:4},{text:"不太符合",score:1},{text:"完全不符合",score:0}];
+    const QUESTIONS=[
+      {id:"Q0",group:"基础信息",title:"你的年级（选填）",optional:true,type:"select",options:["大一","大二","大三","大四","研究生"]},
+      {id:"A1",group:"A组（实践度）",title:"你多久会有一次“照顾老己”的明确行为？",options:[{text:"每天至少1次",score:10},{text:"每周几次",score:7},{text:"偶尔",score:4},{text:"很少",score:1},{text:"从不",score:0}]},
+      {id:"A2",group:"A组（实践度）",title:"你对自己说话的方式更像？",options:[{text:"像对好朋友一样温柔",score:10},{text:"比较平和，不凶不宠",score:7},{text:"有时严厉有时温柔",score:4},{text:"经常骂自己",score:1},{text:"从不跟自己说话",score:0}]},
+      {id:"A3",group:"A组（实践度）",title:"疲惫时，你会？",options:[{text:"先休息，老己要紧",score:10},{text:"看情况，偶尔休息",score:7},{text:"咬牙坚持，干完再说",score:4},{text:"逼自己继续，休息是罪过",score:1},{text:"直接摆烂，爱咋咋地",score:0}]},
+      {id:"B1",group:"B组（觉醒度）",title:"你发“爱你老己”相关内容时，主要动机是？",options:[{text:"真实自我关怀，记录生活",score:10},{text:"单纯觉得好玩",score:7},{text:"跟风玩梗",score:4},{text:"想让别人看到我的生活",score:1},{text:"不知道，随手发的",score:0}]},
+      {id:"B2",group:"B组（觉醒度）",title:"比起“鼠鼠/牛马/吗喽”，“老己”最大不同是？",options:[{text:"从贬低自己变成善待自己",score:10},{text:"从被动挨打到主动关怀",score:7},{text:"换种说法而已，本质一样",score:4},{text:"老己更可爱",score:1},{text:"没用过那些梗",score:0}]},
+      {id:"B3",group:"B组（觉醒度）",title:"当别人说“爱你老己是孤独的人才做的事”，你的反应？",options:[{text:"不同意，这是高级的自我关怀",score:10},{text:"有点道理，但不重要",score:7},{text:"无所谓",score:4},{text:"确实，孤单才会这样",score:1},{text:"完全认同",score:0}]},
+      {id:"C1",group:"C组（风险度，反向计分）",title:"你说完“爱你老己”后，实际行为是？",options:[{text:"真的去休息了/吃饭了",score:10},{text:"说完继续卷，但心里舒服点",score:7},{text:"说完还是焦虑，没什么用",score:4},{text:"说完更焦虑了，觉得在骗自己",score:1},{text:"说完直接摆烂，以此为借口",score:0}]},
+      {id:"C2",group:"C组（风险度，反向计分）",title:"你的“爱老己”行为通常花费多少钱？",options:[{text:"基本不花钱，散步睡觉为主",score:10},{text:"小额，奶茶零食几十块",score:7},{text:"中等，吃顿好的几百块",score:4},{text:"大额，购物旅行上千",score:1},{text:"借钱消费也要犒劳自己",score:0}]},
+      {id:"C3",group:"C组（风险度，反向计分）",title:"你有没有担心过“爱老己”变成逃避的借口？",options:[{text:"经常警惕，会自我提醒",score:10},{text:"偶尔想过",score:7},{text:"觉得有道理但控制不住",score:4},{text:"没考虑过这个问题",score:1},{text:"想多了，爱己不需要理由",score:0}]},
+      {id:"D1",group:"D组（调节）",title:"明天考试，今晚你很累。老己说“想刷剧不想复习”，你会？",options:[{text:"让老己刷1集，然后一起复习",score:10},{text:"老己开心最重要，看呗",score:5},{text:"骂老己一顿，滚去复习",score:0}]}
+    ];
+    let titleClickCount=0,currentResult=null,loadingTimer=null;
+    const adminState={trendDays:7,sortBy:"timestamp",sortDir:"desc",page:1,pageSize:20};
+    const $=(id)=>document.getElementById(id),now=()=>Date.now(),round1=(v)=>Math.round(v*10)/10;
+    const getData=()=>{try{return JSON.parse(localStorage.getItem(LS_KEY)||"[]")}catch{return[]}},setData=(list)=>localStorage.setItem(LS_KEY,JSON.stringify(list));
+    const reverseC=(s)=>({10:0,7:3,4:6,1:9,0:10}[s]??0);
+    function showView(v){["view-landing","view-survey","view-loading","view-result","view-admin-login","view-admin"].forEach(id=>$(id).classList.add("hidden"));$(v).classList.remove("hidden")}
+    function calcScores(a){
+      const A=((a.A1+a.A2+a.A3)/30)*100,B=((a.B1+a.B2+a.B3)/30)*100,C_raw=((a.C1+a.C2+a.C3)/30)*100,C=((reverseC(a.C1)+reverseC(a.C2)+reverseC(a.C3))/30)*100,D=(a.D1/10)*100;
+      const healthRaw=A*.4+B*.3+C*.3,adjust=.8+(D/100)*.2,health=Math.max(0,Math.min(100,healthRaw*adjust)),risk=Math.max(0,Math.min(100,100-C_raw));
+      let typeCode="healthy"; if(health>=70&&risk<50)typeCode="healthy"; else if(health>=70&&risk>=50)typeCode="at-risk"; else if(health<70&&risk<50)typeCode="laid-back"; else typeCode="alienation";
+      return {A:round1(A),B:round1(B),C:round1(C),C_raw:round1(C_raw),D:round1(D),healthRaw:round1(healthRaw),adjust:round1(adjust),health:round1(health),risk:round1(risk),typeCode,type:TYPE_MAP[typeCode].label};
+    }
+    function getAdvice(s){const t=[];if(s.A<60)t.push("把“爱老己”拆成今日可执行 1 件小行动（如按时吃饭、20 分钟散步）。");if(s.B<60)t.push("发布情绪前先写下“我想解决什么”，让表达从宣泄走向觉察。");if(s.risk>=50)t.push("为冲动行为设置 24 小时冷静期，先做低成本替代方案。");if(s.D<50)t.push("考试/刷剧情境下采用番茄钟 + 固定睡眠窗，保留最低节律。");if(t.length<3)t.push("每周复盘一次：保留有效方法，删掉无效“情绪仪式”。");return t.slice(0,3)}
+    function formatTime(ts){const d=new Date(ts),p=(n)=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`}
+    function downloadFile(name,content,mime="text/plain;charset=utf-8"){const b=new Blob([content],{type:mime});const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download=name;a.click();URL.revokeObjectURL(u)}
+    function renderSurvey(){
+      const wrap=$("questions-wrap");wrap.innerHTML="";
+      QUESTIONS.forEach((q,idx)=>{const box=document.createElement("div");box.className="border rounded-xl p-4";
+        if(q.type==="select"){box.innerHTML=`<p class="text-xs text-gray-500">${q.group}</p><p class="font-medium mt-1">${idx}. ${q.title} <span class="text-gray-400 text-sm">（选填）</span></p><select data-qid="${q.id}" class="mt-3 w-full rounded-lg border border-gray-300 px-3 py-2"><option value="">请选择</option>${q.options.map(op=>`<option value="${op}">${op}</option>`).join("")}</select>`}
+        else{const options=q.options||SCORE_OPTIONS;box.innerHTML=`<p class="text-xs text-gray-500">${q.group}</p><p class="font-medium mt-1">${idx}. ${q.title}</p><div class="mt-3 grid md:grid-cols-5 gap-2">${options.map(op=>`<label class="border rounded-lg px-2 py-2 text-sm cursor-pointer hover:bg-gray-50"><input type="radio" class="mr-1" name="${q.id}" value="${op.score}" data-qid="${q.id}"> ${op.text}</label>`).join("")}</div>`}
+        wrap.appendChild(box);
+      });
+      wrap.addEventListener("change",updateProgress);updateProgress();
+    }
+    function updateProgress(){let answered=0;const required=QUESTIONS.filter(q=>!q.optional).length;QUESTIONS.forEach(q=>{if(q.optional)return;if(document.querySelector(`input[name="${q.id}"]:checked`))answered++});$("progress-text").textContent=`${answered} / ${required}`;$("progress-bar").style.width=`${(answered/required)*100}%`}
+    function collectAnswers(){const a={};a.Q0=document.querySelector('select[data-qid="Q0"]').value||"";let ok=true;QUESTIONS.forEach(q=>{if(q.optional)return;const c=document.querySelector(`input[name="${q.id}"]:checked`);if(!c)ok=false;a[q.id]=c?Number(c.value):null});return{ok,answers:a}}
+    const loadingTexts=["正在分析老己状态...","正在检索论文依据...","正在生成关怀方案..."];
+    function startLoadingThenShowResult(r){showView("view-loading");let i=0;$("loading-text").textContent=loadingTexts[i];loadingTimer=setInterval(()=>{i=(i+1)%loadingTexts.length;$("loading-text").textContent=loadingTexts[i]},800);setTimeout(()=>{clearInterval(loadingTimer);showResult(r)},2400)}
+    function showResult(r){currentResult=r;$("score-health").textContent=r.scores.health.toFixed(1);$("score-risk").textContent=r.scores.risk.toFixed(1);$("score-adjust").textContent=r.scores.adjust.toFixed(1);const t=TYPE_MAP[r.scores.typeCode],badge=$("type-badge");badge.textContent=t.label;badge.style.background=t.color+"33";badge.style.color="#1f2937";badge.style.border=`1px solid ${t.color}`;$("advice-list").innerHTML=getAdvice(r.scores).map(x=>`<li>${x}</li>`).join("");drawRadar($("result-radar"),[{label:"A实践",value:r.scores.A},{label:"B觉醒",value:r.scores.B},{label:"C反向",value:r.scores.C},{label:"D调节",value:r.scores.D},{label:"综合",value:r.scores.health}],"#E85D4E");showView("view-result")}
+    function saveRecord(answers,scores){
+      const list=getData();
+      const storedAnswers={...answers,C1:reverseC(answers.C1),C2:reverseC(answers.C2),C3:reverseC(answers.C3)};
+      const rec={id:`${Date.now()}_${Math.random().toString(16).slice(2,8)}`,timestamp:Date.now(),answers:storedAnswers,scores,type:scores.type,typeCode:scores.typeCode,metadata:{grade:answers.Q0||"",userAgent:navigator.userAgent,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||"",lang:navigator.language||"zh-CN"}};
+      list.unshift(rec);setData(list);return rec
+    }
+    const getAdminLock=()=>{try{return JSON.parse(localStorage.getItem(ADMIN_KEY)||'{"fail":0,"lockUntil":0}')}catch{return{fail:0,lockUntil:0}}},setAdminLock=(v)=>localStorage.setItem(ADMIN_KEY,JSON.stringify(v));
+    function checkLockUI(){const s=getAdminLock(),remain=s.lockUntil-now();if(remain>0){$("lock-info").textContent=`登录失败过多，已锁定 ${Math.ceil(remain/60000)} 分钟`;$("admin-login-btn").disabled=true;$("admin-login-btn").classList.add("opacity-50","cursor-not-allowed")}else{$("lock-info").textContent="请输入后台密码";$("admin-login-btn").disabled=false;$("admin-login-btn").classList.remove("opacity-50","cursor-not-allowed")}}
+    function tryAdminLogin(pwd){const s=getAdminLock();if(s.lockUntil>now())return{ok:false,msg:"当前已锁定，请稍后再试。"};if(pwd===ADMIN_PASSWORD){setAdminLock({fail:0,lockUntil:0});return{ok:true}}s.fail+=1;if(s.fail>=3){s.lockUntil=now()+10*60*1000;s.fail=0}setAdminLock(s);return{ok:false,msg:s.lockUntil>now()?"错误3次，已锁定10分钟。":`密码错误，剩余尝试次数 ${3-s.fail}`}}
+    function clearCanvas(ctx,w,h){ctx.clearRect(0,0,w,h);ctx.fillStyle="#fff";ctx.fillRect(0,0,w,h)}
+    function drawRadar(canvas,dimensions,color="#E85D4E"){const ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;clearCanvas(ctx,w,h);const cx=w/2,cy=h/2+10,radius=Math.min(w,h)*.32,levels=5,n=dimensions.length,step=Math.PI*2/n;ctx.strokeStyle="#d1d5db";ctx.lineWidth=1;for(let lv=1;lv<=levels;lv++){const r=radius*(lv/levels);ctx.beginPath();for(let i=0;i<n;i++){const a=-Math.PI/2+i*step,x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;i===0?ctx.moveTo(x,y):ctx.lineTo(x,y)}ctx.closePath();ctx.stroke()}for(let i=0;i<n;i++){const a=-Math.PI/2+i*step,x=cx+Math.cos(a)*radius,y=cy+Math.sin(a)*radius;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(x,y);ctx.stroke();ctx.fillStyle="#374151";ctx.font="12px sans-serif";ctx.fillText(dimensions[i].label,cx+Math.cos(a)*(radius+20)-14,cy+Math.sin(a)*(radius+20)+4)}ctx.beginPath();dimensions.forEach((d,i)=>{const rr=radius*(Math.max(0,Math.min(100,d.value))/100),a=-Math.PI/2+i*step,x=cx+Math.cos(a)*rr,y=cy+Math.sin(a)*rr;i===0?ctx.moveTo(x,y):ctx.lineTo(x,y)});ctx.closePath();ctx.fillStyle=color+"55";ctx.strokeStyle=color;ctx.lineWidth=2;ctx.fill();ctx.stroke()}
+    function drawPie(canvas,records){const ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;clearCanvas(ctx,w,h);const c={healthy:0,"at-risk":0,"laid-back":0,alienation:0};records.forEach(r=>c[r.typeCode]=(c[r.typeCode]||0)+1);const total=records.length||1,cx=w*.35,cy=h*.55,r=Math.min(w,h)*.28;let start=-Math.PI/2;["healthy","at-risk","laid-back","alienation"].forEach(code=>{const val=c[code]||0,ang=val/total*Math.PI*2;ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,r,start,start+ang);ctx.closePath();ctx.fillStyle=TYPE_MAP[code].color;ctx.fill();start+=ang});let y=30;["healthy","at-risk","laid-back","alienation"].forEach(code=>{ctx.fillStyle=TYPE_MAP[code].color;ctx.fillRect(w*.65,y,12,12);ctx.fillStyle="#374151";ctx.font="12px sans-serif";ctx.fillText(`${TYPE_MAP[code].label} (${c[code]||0})`,w*.65+18,y+11);y+=24})}
+    function drawBar(canvas,records){const ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;clearCanvas(ctx,w,h);const bins=[0,0,0,0,0];records.forEach(r=>{const v=r.scores.health;if(v<=20)bins[0]++;else if(v<=40)bins[1]++;else if(v<=60)bins[2]++;else if(v<=80)bins[3]++;else bins[4]++});const labels=["0-20","21-40","41-60","61-80","81-100"],maxV=Math.max(...bins,1),left=36,right=w-14,top=20,bottom=h-30;ctx.strokeStyle="#9ca3af";ctx.beginPath();ctx.moveTo(left,top);ctx.lineTo(left,bottom);ctx.lineTo(right,bottom);ctx.stroke();const bw=(right-left)/labels.length*.6;labels.forEach((lb,i)=>{const x=left+(i+.2)*(right-left)/labels.length,bh=bins[i]/maxV*(bottom-top-10);ctx.fillStyle="#E85D4E";ctx.fillRect(x,bottom-bh,bw,bh);ctx.fillStyle="#374151";ctx.font="11px sans-serif";ctx.fillText(lb,x-2,bottom+14);ctx.fillText(String(bins[i]),x+3,bottom-bh-4)})}
+    function drawLine(canvas,records,days=7){const ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height;clearCanvas(ctx,w,h);const data=[],today=new Date();today.setHours(0,0,0,0);for(let i=days-1;i>=0;i--){const day=new Date(today.getTime()-i*86400000),start=day.getTime(),end=start+86400000,arr=records.filter(r=>r.timestamp>=start&&r.timestamp<end),avg=arr.length?arr.reduce((s,x)=>s+x.scores.risk,0)/arr.length:0;data.push({label:`${day.getMonth()+1}/${day.getDate()}`,value:avg})}const left=34,right=w-10,top=14,bottom=h-26;ctx.strokeStyle="#9ca3af";ctx.beginPath();ctx.moveTo(left,top);ctx.lineTo(left,bottom);ctx.lineTo(right,bottom);ctx.stroke();ctx.strokeStyle="#E85D4E";ctx.lineWidth=2;ctx.beginPath();data.forEach((d,i)=>{const x=left+i*(right-left)/Math.max(1,data.length-1),y=bottom-d.value/100*(bottom-top);i===0?ctx.moveTo(x,y):ctx.lineTo(x,y)});ctx.stroke();ctx.fillStyle="#E85D4E";data.forEach((d,i)=>{const x=left+i*(right-left)/Math.max(1,data.length-1),y=bottom-d.value/100*(bottom-top);ctx.beginPath();ctx.arc(x,y,2.5,0,Math.PI*2);ctx.fill()});ctx.fillStyle="#374151";ctx.font="10px sans-serif";const step=days>10?3:1;data.forEach((d,i)=>{if(i%step===0){const x=left+i*(right-left)/Math.max(1,data.length-1);ctx.fillText(d.label,x-8,bottom+12)}})}
+    function getFilteredData(){let list=[...getData()];const type=$("filter-type").value,grade=$("filter-grade").value,from=$("filter-from").value?new Date($("filter-from").value+"T00:00:00").getTime():null,to=$("filter-to").value?new Date($("filter-to").value+"T23:59:59").getTime():null;if(type)list=list.filter(x=>x.typeCode===type);if(grade)list=list.filter(x=>(x.answers.Q0||"未填写")===grade);if(from)list=list.filter(x=>x.timestamp>=from);if(to)list=list.filter(x=>x.timestamp<=to);list.sort((a,b)=>{const key=adminState.sortBy;let va,vb;if(key==="timestamp"){va=a.timestamp;vb=b.timestamp}else if(key==="grade"){va=a.answers.Q0||"未填写";vb=b.answers.Q0||"未填写"}else if(key==="typeCode"){va=a.typeCode;vb=b.typeCode}else if(key==="health"){va=a.scores.health;vb=b.scores.health}else if(key==="risk"){va=a.scores.risk;vb=b.scores.risk}else{va=a.scores.adjust;vb=b.scores.adjust}if(va<vb)return adminState.sortDir==="asc"?-1:1;if(va>vb)return adminState.sortDir==="asc"?1:-1;return 0});return list}
+    function renderAdminStats(list){const total=list.length,todayStr=new Date().toDateString(),today=list.filter(x=>new Date(x.timestamp).toDateString()===todayStr).length,avg=total?list.reduce((s,x)=>s+x.scores.health,0)/total:0,high=total?(list.filter(x=>x.scores.risk>=50).length/total)*100:0;$("stat-total").textContent=total;$("stat-today").textContent=today;$("stat-avg-health").textContent=avg.toFixed(1);$("stat-high-risk").textContent=high.toFixed(1)+"%"}
+    function renderAdminTable(list){const tbody=$("table-body"),totalPages=Math.max(1,Math.ceil(list.length/adminState.pageSize));if(adminState.page>totalPages)adminState.page=totalPages;const start=(adminState.page-1)*adminState.pageSize,items=list.slice(start,start+adminState.pageSize);tbody.innerHTML="";items.forEach((r,idx)=>{const tr=document.createElement("tr");tr.innerHTML=`<td class="p-2">${start+idx+1}</td><td class="p-2">${formatTime(r.timestamp)}</td><td class="p-2">${r.answers.Q0||"未填写"}</td><td class="p-2">${TYPE_MAP[r.typeCode]?.label||r.type}</td><td class="p-2">${r.scores.health}</td><td class="p-2">${r.scores.risk}</td><td class="p-2">${r.scores.adjust}</td><td class="p-2"><button class="detail-btn px-2 py-1 border rounded mr-2" data-id="${r.id}">查看详情</button><button class="delete-btn px-2 py-1 border rounded text-red-600" data-id="${r.id}">删除</button></td>`;tbody.appendChild(tr)});$("page-info").textContent=`第 ${adminState.page} / ${totalPages} 页，共 ${list.length} 条`;$("prev-page-btn").disabled=adminState.page<=1;$("next-page-btn").disabled=adminState.page>=totalPages}
+    const renderAdminCharts=(list)=>{drawPie($("chart-pie"),list);drawBar($("chart-bar"),list);drawLine($("chart-line"),list,adminState.trendDays)},refreshAdmin=()=>{const list=getFilteredData();renderAdminStats(list);renderAdminCharts(list);renderAdminTable(list)};
+    function openDetail(id){const item=getData().find(x=>x.id===id);if(!item)return;$("detail-content").innerHTML=`<div class="grid md:grid-cols-2 gap-3"><div><b>ID：</b>${item.id}</div><div><b>时间：</b>${formatTime(item.timestamp)}</div><div><b>年级：</b>${item.answers.Q0||"未填写"}</div><div><b>类型：</b>${TYPE_MAP[item.typeCode]?.label||item.type}</div><div><b>健康度：</b>${item.scores.health}</div><div><b>风险度：</b>${item.scores.risk}</div><div><b>调节系数：</b>${item.scores.adjust}</div><div><b>原始健康度：</b>${item.scores.healthRaw}</div></div>`;drawRadar($("detail-radar"),[{label:"A实践",value:item.scores.A},{label:"B觉醒",value:item.scores.B},{label:"C反向",value:item.scores.C},{label:"D调节",value:item.scores.D},{label:"综合",value:item.scores.health}],"#E85D4E");$("detail-modal").classList.remove("hidden")}
+    function deleteOne(id){const list=getData(),idx=list.findIndex(x=>x.id===id);if(idx<0)return;if(!confirm("确认删除该条记录？"))return;list.splice(idx,1);setData(list);refreshAdmin()}
+    const getExportData=()=>$("export-scope").value==="all"?getData():getFilteredData();
+    function exportCSV(){const list=getExportData(),headers=["id","timestamp","time","grade","typeCode","type","health","risk","adjust","A","B","C","C_raw","D","answers"],rows=list.map(r=>[r.id,r.timestamp,formatTime(r.timestamp),r.answers.Q0||"未填写",r.typeCode,r.type,r.scores.health,r.scores.risk,r.scores.adjust,r.scores.A,r.scores.B,r.scores.C,r.scores.C_raw,r.scores.D,JSON.stringify(r.answers).replace(/"/g,'""')]);const csv=[headers.join(","),...rows.map(row=>row.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(","))].join("\n");downloadFile(`laoji_export_${Date.now()}.csv`,"\uFEFF"+csv,"text/csv;charset=utf-8")}
+    const exportJSON=()=>downloadFile(`laoji_export_${Date.now()}.json`,JSON.stringify(getExportData(),null,2),"application/json;charset=utf-8");
+    $("start-btn").addEventListener("click",()=>{renderSurvey();showView("view-survey")});$("back-landing-btn").addEventListener("click",()=>showView("view-landing"));
+    $("submit-survey-btn").addEventListener("click",()=>{const{ok,answers}=collectAnswers(),e=$("survey-error");if(!ok){e.classList.remove("hidden");e.classList.add("shake");setTimeout(()=>e.classList.remove("shake"),420);return}e.classList.add("hidden");const scores=calcScores(answers),record=saveRecord(answers,scores);startLoadingThenShowResult(record)});
+    $("retry-btn").addEventListener("click",()=>{renderSurvey();showView("view-survey")});$("to-admin-btn").addEventListener("click",()=>{checkLockUI();showView("view-admin-login")});
+    $("landing-title").addEventListener("click",()=>{titleClickCount++;if(titleClickCount>=5){titleClickCount=0;checkLockUI();showView("view-admin-login")}setTimeout(()=>{titleClickCount=0},1800)});
+    $("admin-back-btn").addEventListener("click",()=>showView("view-landing"));$("admin-logout-btn").addEventListener("click",()=>showView("view-landing"));
+    $("admin-login-btn").addEventListener("click",()=>{const ret=tryAdminLogin($("admin-password").value.trim());if(!ret.ok){alert(ret.msg||"登录失败");checkLockUI();return}$("admin-password").value="";adminState.page=1;showView("view-admin");refreshAdmin()});
+    document.querySelectorAll(".trend-btn").forEach(btn=>btn.addEventListener("click",()=>{document.querySelectorAll(".trend-btn").forEach(x=>x.classList.remove("bg-gray-100"));btn.classList.add("bg-gray-100");adminState.trendDays=Number(btn.dataset.trend);refreshAdmin()}));
+    document.querySelectorAll(".sort-th").forEach(th=>th.addEventListener("click",()=>{const key=th.dataset.sort;if(adminState.sortBy===key)adminState.sortDir=adminState.sortDir==="asc"?"desc":"asc";else{adminState.sortBy=key;adminState.sortDir="desc"}adminState.page=1;refreshAdmin()}));
+    ["filter-type","filter-grade","filter-from","filter-to"].forEach(id=>$(id).addEventListener("change",()=>{adminState.page=1;refreshAdmin()}));
+    $("filter-reset-btn").addEventListener("click",()=>{$("filter-type").value="";$("filter-grade").value="";$("filter-from").value="";$("filter-to").value="";adminState.page=1;refreshAdmin()});
+    $("prev-page-btn").addEventListener("click",()=>{adminState.page=Math.max(1,adminState.page-1);refreshAdmin()});$("next-page-btn").addEventListener("click",()=>{adminState.page+=1;refreshAdmin()});
+    $("table-body").addEventListener("click",(e)=>{const id=e.target.dataset.id;if(!id)return;if(e.target.classList.contains("detail-btn"))openDetail(id);if(e.target.classList.contains("delete-btn"))deleteOne(id)});
+    $("detail-close-btn").addEventListener("click",()=>$("detail-modal").classList.add("hidden"));$("detail-modal").addEventListener("click",(e)=>{if(e.target.id==="detail-modal")$("detail-modal").classList.add("hidden")});
+    $("export-csv-btn").addEventListener("click",exportCSV);$("export-json-btn").addEventListener("click",exportJSON);
+    $("clear-all-btn").addEventListener("click",()=>{if(!confirm("确定清空所有数据？"))return;if(!confirm("数据不可恢复，确定继续？"))return;if(!confirm("最后确认：真的要清空吗？"))return;setData([]);refreshAdmin();alert("已清空全部数据。")});
+    checkLockUI();
+    if(location.search.includes("admin=1")) showView("view-admin-login");
+    else showView("view-landing");
+  </script>
+</body>
+</html>
